@@ -145,3 +145,4 @@ export function LocationSelector({ currentLocation, onSelect, onClose }: Locatio
     </div>
   );
 }
+

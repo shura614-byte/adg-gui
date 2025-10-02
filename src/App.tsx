@@ -1,8 +1,7 @@
 import { useState, useEffect } from 'react';
-import { Power, Globe, Settings, Shield, MapPin, Clock } from 'lucide-react';
+import { Power, Globe, Settings, Shield, MapPin, Clock, XCircle } from 'lucide-react';
 import { VPNService } from './services/vpn';
 import { LocationSelector } from './components/LocationSelector';
-import { AuthModal } from './components/AuthModal';
 import { SettingsPanel } from './components/SettingsPanel';
 
 function App() {
@@ -10,15 +9,12 @@ function App() {
   const [isConnecting, setIsConnecting] = useState(false);
   const [currentLocation, setCurrentLocation] = useState<string | null>(null);
   const [vpnStatus, setVpnStatus] = useState<'connected' | 'disconnected' | 'connecting'>('disconnected');
-  const [isAuthenticated, setIsAuthenticated] = useState(false);
-  const [showAuth, setShowAuth] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
   const [showLocations, setShowLocations] = useState(false);
   const [connectionTime, setConnectionTime] = useState(0);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    checkAuthStatus();
     checkVPNStatus();
   }, []);
 
@@ -34,18 +30,6 @@ function App() {
     return () => clearInterval(interval);
   }, [isConnected]);
 
-  const checkAuthStatus = async () => {
-    try {
-      const status = await VPNService.checkAuth();
-      setIsAuthenticated(status.isAuthenticated);
-      if (!status.isAuthenticated) {
-        setShowAuth(true);
-      }
-    } catch (err) {
-      setError('Failed to check authentication status');
-    }
-  };
-
   const checkVPNStatus = async () => {
     try {
       const status = await VPNService.getStatus();
@@ -58,26 +42,14 @@ function App() {
   };
 
   const handleConnect = async () => {
-    if (!isAuthenticated) {
-      setShowAuth(true);
-      return;
-    }
-
     setIsConnecting(true);
     setVpnStatus('connecting');
     setError(null);
 
     try {
-      if (isConnected) {
-        await VPNService.disconnect();
-        setIsConnected(false);
-        setVpnStatus('disconnected');
-        setCurrentLocation(null);
-      } else {
-        await VPNService.connect(currentLocation);
-        setIsConnected(true);
-        setVpnStatus('connected');
-      }
+      await VPNService.connect(currentLocation);
+      setIsConnected(true);
+      setVpnStatus('connected');
     } catch (err: any) {
       setError(err.message || 'Connection failed');
       setVpnStatus('disconnected');
@@ -86,6 +58,23 @@ function App() {
       setIsConnecting(false);
     }
   };
+
+  const handleDisconnect = async () => {
+    setIsConnecting(true);
+    setError(null);
+
+    try {
+      await VPNService.disconnect();
+      setIsConnected(false);
+      setVpnStatus('disconnected');
+      setCurrentLocation(null);
+    } catch (err: any) {
+      setError(err.message || 'Disconnect failed');
+    } finally {
+      setIsConnecting(false);
+    }
+  };
+
 
   const handleLocationSelect = async (location: string) => {
     setCurrentLocation(location);
@@ -156,18 +145,34 @@ function App() {
             <div className="flex flex-col items-center mb-6">
               <button
                 onClick={handleConnect}
-                disabled={isConnecting}
+                disabled={isConnecting || isConnected}
                 className={`w-32 h-32 rounded-full flex items-center justify-center transition-all transform hover:scale-105 active:scale-95 shadow-lg ${
                   isConnected
-                    ? 'bg-gradient-to-br from-green-500 to-emerald-600 hover:from-green-600 hover:to-emerald-700'
-                    : 'bg-gradient-to-br from-slate-400 to-slate-500 hover:from-slate-500 hover:to-slate-600'
+                    ? 'bg-gradient-to-br from-green-500 to-emerald-600 opacity-75 cursor-not-allowed'
+                    : 'bg-gradient-to-br from-green-500 to-emerald-600 hover:from-green-600 hover:to-emerald-700'
                 } ${isConnecting ? 'opacity-50 cursor-not-allowed' : ''}`}
               >
                 <Power className={`w-16 h-16 text-white ${isConnecting ? 'animate-pulse' : ''}`} />
               </button>
               <p className="mt-4 text-lg font-semibold text-slate-700">
-                {isConnecting ? 'Connecting...' : isConnected ? 'Connected' : 'Tap to Connect'}
+                {isConnecting ? 'Connecting...' : isConnected ? 'Connected' : 'Connect'}
               </p>
+            </div>
+
+            {/* Disconnect Button */}
+            <div className="mb-4">
+              <button
+                onClick={handleDisconnect}
+                disabled={isConnecting || !isConnected}
+                className={`w-full p-4 rounded-xl flex items-center justify-center gap-2 transition-all ${
+                  isConnected && !isConnecting
+                    ? 'bg-red-500 hover:bg-red-600 text-white'
+                    : 'bg-slate-100 text-slate-400 cursor-not-allowed'
+                }`}
+              >
+                <XCircle className="w-5 h-5" />
+                <span className="font-medium">Disconnect</span>
+              </button>
             </div>
 
             {/* Location Selector */}
@@ -200,21 +205,6 @@ function App() {
               </div>
             )}
 
-            {/* Auth Status */}
-            {!isAuthenticated && (
-              <div className="mt-4 p-3 bg-yellow-50 border border-yellow-200 rounded-lg">
-                <p className="text-sm text-yellow-800">
-                  Please{' '}
-                  <button
-                    onClick={() => setShowAuth(true)}
-                    className="font-semibold underline hover:no-underline"
-                  >
-                    log in
-                  </button>
-                  {' '}to use AdGuard VPN
-                </p>
-              </div>
-            )}
           </div>
         </div>
 
@@ -225,16 +215,6 @@ function App() {
       </div>
 
       {/* Modals */}
-      {showAuth && (
-        <AuthModal
-          onClose={() => setShowAuth(false)}
-          onSuccess={() => {
-            setIsAuthenticated(true);
-            setShowAuth(false);
-          }}
-        />
-      )}
-
       {showLocations && (
         <LocationSelector
           currentLocation={currentLocation}
@@ -246,12 +226,6 @@ function App() {
       {showSettings && (
         <SettingsPanel
           onClose={() => setShowSettings(false)}
-          onLogout={() => {
-            setIsAuthenticated(false);
-            setIsConnected(false);
-            setShowSettings(false);
-            setShowAuth(true);
-          }}
         />
       )}
     </div>
@@ -259,3 +233,4 @@ function App() {
 }
 
 export default App;
+

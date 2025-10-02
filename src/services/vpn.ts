@@ -13,7 +13,43 @@ interface Location {
   ping?: number;
 }
 
+// Demo mode - simulates VPN without real backend
+const DEMO_MODE = false;
+
+// Demo state tracking
+let demoConnected = false;
+let demoLocation: string | null = null;
+
 const executeCommand = async (command: string): Promise<string> => {
+  if (DEMO_MODE) {
+    // Simulate network delay
+    await new Promise(resolve => setTimeout(resolve, 500));
+
+    if (command.includes('status')) {
+      if (demoConnected) {
+        return `Status: Connected\nLocation: ${demoLocation || 'Auto'}`;
+      }
+      return 'Status: Disconnected';
+    }
+    if (command.includes('connect')) {
+      demoConnected = true;
+      const locationMatch = command.match(/-l\s+"([^"]+)"/);
+      if (locationMatch) {
+        demoLocation = locationMatch[1];
+      }
+      return 'Connected successfully';
+    }
+    if (command.includes('disconnect')) {
+      demoConnected = false;
+      demoLocation = null;
+      return 'Disconnected successfully';
+    }
+    if (command.includes('list-locations')) {
+      return 'Amsterdam Netherlands\nFrankfurt Germany\nLondon United Kingdom';
+    }
+    return 'OK';
+  }
+
   try {
     const response = await fetch('/api/vpn', {
       method: 'POST',
@@ -72,7 +108,10 @@ export const VPNService = {
     try {
       const output = await executeCommand('adguardvpn-cli status');
 
-      const connected = output.includes('Connected') || output.includes('connected');
+      const connected = (output.includes('Status: Connected') ||
+                        output.includes('status: connected') ||
+                        (output.toLowerCase().includes('connected') &&
+                         !output.toLowerCase().includes('disconnected')));
 
       let location: string | null = null;
       const locationMatch = output.match(/Location:\s*(.+)/i) || output.match(/Server:\s*(.+)/i);
@@ -174,3 +213,4 @@ export const VPNService = {
     }
   },
 };
+
